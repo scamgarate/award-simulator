@@ -1,0 +1,47 @@
+.ba-identity-settings-page { display: grid; gap: 22px; }
+.ba-identity-settings-intro { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 5px 0 10px; }
+.ba-identity-settings-intro h1 { margin: 9px 0 8px; color: var(--text-primary, #f2eee5); font-family: Georgia, "Times New Roman", serif; font-size: clamp(27px, 4vw, 40px); font-weight: 500; }
+.ba-identity-settings-intro h1 span { color: #d8b66d; }
+.ba-identity-settings-intro p { max-width: 650px; margin: 0; color: var(--text-secondary, #aaa394); font-size: 13px; line-height: 1.65; }
+.ba-identity-settings-emblem { display: grid; width: 62px; height: 62px; flex: 0 0 auto; place-items: center; color: #f2d99b; border: 1px solid rgba(216, 182, 109, .26); border-radius: 17px; background: rgba(216, 182, 109, .07); }
+.ba-identity-form { display: grid; gap: 22px; padding: 24px; }
+.ba-identity-form .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid rgba(216, 182, 109, .13); }
+.ba-identity-form .panel-heading h3, .ba-identity-section-heading h3 { margin: 0 0 5px; color: var(--text-primary, #f2eee5); font-size: 15px; }
+.ba-identity-form .panel-heading p, .ba-identity-section-heading p { margin: 0; color: var(--text-secondary, #aaa394); font-size: 11px; line-height: 1.55; }
+.ba-identity-form .panel-heading > svg { color: #d8b66d; }
+.ba-identity-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }
+.ba-identity-field { display: grid; gap: 8px; min-width: 0; }
+.ba-identity-field-wide { grid-column: 1 / -1; }
+.ba-identity-field > span, .ba-identity-color-field > span { color: #e9e2d4; font-size: 11px; font-weight: 750; }
+.ba-identity-field > span em { margin-left: 5px; color: #938b7d; font-size: 9px; font-style: normal; font-weight: 500; }
+.ba-identity-field input { width: 100%; min-height: 43px; box-sizing: border-box; padding: 0 13px; color: #f5f0e6; border: 1px solid rgba(216, 182, 109, .2); border-radius: 9px; outline: none; background: rgba(0, 0, 0, .2); font: inherit; font-size: 12px; }
+.ba-identity-field input:focus { border-color: rgba(216, 182, 109, .75); box-shadow: 0 0 0 3px rgba(216, 182, 109, .08); }
+.ba-identity-field small { color: #8f887c; font-size: 10px; }
+.ba-identity-section-heading { padding-top: 3px; }
+.ba-identity-logo-row { display: flex; align-items: center; gap: 17px; padding: 15px; border: 1px dashed rgba(216, 182, 109, .22); border-radius: 12px; background: rgba(0, 0, 0, .12); }
+.ba-identity-logo-preview { display: grid; width: 76px; height: 76px; flex: 0 0 auto; place-items: center; overflow: hidden; color: #d8b66d; border: 1px solid rgba(216, 182, 109, .25); border-radius: 12px; background: rgba(216, 182, 109, .06); }
+.ba-identity-logo-preview img { width: 100%; height: 100%; object-fit: contain; }
+.ba-identity-logo-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.ba-identity-upload-button, .ba-identity-remove-button, .ba-identity-reset-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 0 12px; border-radius: 8px; cursor: pointer; font-size: 10px; font-weight: 750; }
+.ba-identity-upload-button { color: #211b10; background: linear-gradient(135deg, #f0d99e, #c79c4d); }
+.ba-identity-upload-button input { display: none; }
+.ba-identity-remove-button { color: #d5a293; border: 1px solid rgba(213, 162, 147, .2); background: rgba(213, 162, 147, .05); }
+.ba-identity-colors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+.ba-identity-color-field { display: grid; gap: 8px; }
+.ba-identity-color-field > div { display: flex; align-items: center; gap: 9px; min-height: 43px; padding: 6px 9px; border: 1px solid rgba(216, 182, 109, .18); border-radius: 9px; background: rgba(0, 0, 0, .18); }
+.ba-identity-color-field input { width: 29px; height: 29px; padding: 0; border: 0; border-radius: 7px; background: transparent; cursor: pointer; }
+.ba-identity-color-field code { color: #cfc5b2; font-size: 10px; letter-spacing: .04em; }
+.ba-identity-live-preview { display: grid; justify-items: center; gap: 9px; padding: 22px 16px; color: #f5f0e6; border: 1px solid color-mix(in srgb, var(--preview-primary) 45%, transparent); border-radius: 12px; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--preview-primary) 20%, transparent), transparent 70%), var(--preview-background); text-align: center; }
+.ba-identity-live-preview > span { color: var(--preview-primary); font-size: 8px; font-weight: 900; letter-spacing: .2em; }
+.ba-identity-live-preview-brand { display: flex; align-items: center; gap: 9px; color: var(--preview-secondary); font-family: Georgia, "Times New Roman", serif; font-size: clamp(18px, 3vw, 26px); }
+.ba-identity-live-preview-brand img { width: 34px; height: 34px; object-fit: contain; }
+.ba-identity-live-preview > small { color: #c8c0b2; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+.ba-identity-live-preview > p { margin: 0; color: #d0c8b8; font-size: 11px; }
+.ba-identity-status { margin: 0; color: #a9d5ae; font-size: 11px; }
+.ba-identity-status.error { color: #e6a18d; }
+.ba-identity-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
+.ba-identity-reset-button { color: #c5bcad; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.035); }
+.ba-identity-product-note { display: flex; align-items: flex-start; gap: 9px; padding: 13px 15px; color: #b8ae9d; border: 1px solid rgba(216, 182, 109, .13); border-radius: 10px; background: rgba(216, 182, 109, .035); font-size: 10px; line-height: 1.6; }
+.ba-identity-product-note svg { flex: 0 0 auto; color: #d8b66d; }
+.ba-identity-product-note strong { color: #e8d19a; }
+@media (max-width: 720px) { .ba-identity-fields { grid-template-columns: 1fr; } .ba-identity-field-wide { grid-column: auto; } .ba-identity-colors { grid-template-columns: 1fr; } .ba-identity-actions { align-items: stretch; } .ba-identity-actions button { width: 100%; } }

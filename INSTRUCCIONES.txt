@@ -1,0 +1,78 @@
+BIENESTAR AWARDS
+Guía rápida para iniciar la aplicación
+======================================
+
+CARPETA DEL PROYECTO
+--------------------
+C:\Users\sebas\OneDrive\Documentos\bienestar_awards\BienestarAwards
+
+Necesitas mantener DOS terminales abiertas en VS Code:
+
+1) SERVIDOR LOCAL (Node.js)
+---------------------------
+Abre una terminal nueva en VS Code y ejecuta:
+
+cd C:\Users\sebas\OneDrive\Documentos\bienestar_awards\BienestarAwards
+node server.cjs
+
+Esta terminal mantiene la comunicación entre la computadora y los teléfonos.
+Déjala abierta mientras utilizas Bienestar Awards.
+
+2) APLICACIÓN WEB (Vite)
+------------------------
+Abre una SEGUNDA terminal en VS Code y ejecuta:
+
+cd C:\Users\sebas\OneDrive\Documentos\bienestar_awards\BienestarAwards
+npx vite --host=0.0.0.0 --port=5173 --strictPort
+
+Cuando Vite esté listo, abre en la computadora:
+
+http://localhost:5173/
+
+Para conectar teléfonos, utiliza la dirección que aparece en la línea
+"Network" de Vite (por ejemplo, http://192.168.100.75:5173/).
+La computadora y los teléfonos deben estar conectados a la misma red Wi-Fi.
+
+IMPORTANTE
+----------
+- No cierres las terminales mientras estés usando la aplicación.
+- No inicies Vite dos veces. Si aparece "Port 5173 is already in use",
+  probablemente Vite ya está funcionando en otra terminal. Busca esa terminal
+  y déjala abierta.
+- Si el puerto 3001 está ocupado al ejecutar node server.cjs, revisa si ya hay
+  otro servidor Node ejecutándose antes de iniciar una segunda instancia.
+- Para detener un servidor, selecciona su terminal y presiona Ctrl + C.
+- Si modificas archivos de código, Vite normalmente actualiza la página;
+  si hace falta, recarga el navegador.
+
+COMPROBAR SQLITE
+----------------
+Desde la carpeta principal del proyecto puedes comprobar la dependencia con:
+
+npm ls better-sqlite3
+
+Y verificar que Node pueda cargarla con:
+
+node -e "require('better-sqlite3'); console.log('SQLite instalado correctamente')"
+
+Si los dos comandos terminan correctamente, la dependencia está disponible.
+No ejecutes "npm audit fix --force" como solución automática: podría cambiar
+versiones de dependencias del proyecto.
+
+COPIA DE SEGURIDAD (si backup-data.cjs ya está instalado)
+----------------------------------------------------------
+Detén el servidor Node con Ctrl + C y ejecuta:
+
+node backup-data.cjs
+
+Después puedes volver a iniciar Node con:
+
+node server.cjs
+
+RECORDATORIO
+------------
+- Node.js: servidor local y comunicación en tiempo real.
+- Vite: aplicación web que se muestra en el navegador.
+- Ambos deben estar funcionando al mismo tiempo.
+
+© Mizuki Software 2026
