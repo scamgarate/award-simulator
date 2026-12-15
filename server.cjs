@@ -7,7 +7,10 @@ const { Server } = require("socket.io");
 const { databasePath: DATABASE_PATH, nomineePhotoDir: NOMINEE_PHOTO_DIR, audioDir: AUDIO_DIR, brandingDir: BRANDING_DIR } = require("./storage.cjs");
 
 const PORT = 3001;
-const FRONTEND_PORT = 5173;
+
+const IS_DESKTOP = process.env.AWARD_SIMULATOR_DESKTOP === "1";
+const FRONTEND_PORT = IS_DESKTOP ? PORT : 5173;
+const DIST_DIR = path.join(__dirname, "dist");
 const VOTING_DURATION_SECONDS = 20;
 const PRESENTER_ROOM = "presenters";
 const AUDIENCE_ROOM = "audience";
@@ -65,6 +68,7 @@ db.exec(`
     id INTEGER PRIMARY KEY CHECK (id = 1),
     music_volume REAL NOT NULL DEFAULT 0.38,
     effects_volume REAL NOT NULL DEFAULT 0.82,
+    master_volume REAL NOT NULL DEFAULT 1.0,
     muted INTEGER NOT NULL DEFAULT 0
   );
 
@@ -79,14 +83,19 @@ db.exec(`
     logo_file_name TEXT
   );
 
-  INSERT OR IGNORE INTO audio_settings (id, music_volume, effects_volume, muted)
-  VALUES (1, 0.38, 0.82, 0);
-
   INSERT OR IGNORE INTO ceremony_settings
     (id, awards_name, organization, tagline, primary_color, secondary_color, background_color, logo_file_name)
   VALUES
     (1, 'Bienestar Awards', '', 'Una noche para celebrar lo mejor.', '#D8B66D', '#F2D99B', '#11100D', NULL);
 `);
+
+// Migración compatible: agrega el volumen general sin borrar ajustes anteriores.
+const audioSettingsColumns = db.prepare("PRAGMA table_info(audio_settings)").all().map((column) => column.name);
+if (!audioSettingsColumns.includes("master_volume")) {
+  db.exec("ALTER TABLE audio_settings ADD COLUMN master_volume REAL NOT NULL DEFAULT 1.0");
+}
+db.prepare(`INSERT OR IGNORE INTO audio_settings (id, music_volume, effects_volume, master_volume, muted)
+  VALUES (1, 0.38, 0.82, 1.0, 0)`).run();
 
 let hostSocketId = null;
 let latestData = { categories: [], nominees: [] };
@@ -219,7 +228,106 @@ const httpServer = http.createServer((request, response) => {
     return;
   }
 
-  response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    // En modo escritorio servimos la interfaz React compilada por Vite.
+  if (
+    IS_DESKTOP &&
+    (request.method === "GET" || request.method === "HEAD")
+  ) {
+    let decodedPath;
+
+    try {
+      decodedPath = decodeURIComponent(requestUrl.pathname);
+    } catch {
+      response.writeHead(400);
+      response.end("Ruta no válida");
+      return;
+    }
+
+    const requestedFilePath = path.resolve(
+      DIST_DIR,
+      `.${decodedPath}`
+    );
+
+    // Evitar que una petición pueda salir de la carpeta dist.
+    const relativePath = path.relative(DIST_DIR, requestedFilePath);
+
+    if (
+      relativePath === ".." ||
+      relativePath.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relativePath)
+    ) {
+      response.writeHead(403);
+      response.end("Acceso denegado");
+      return;
+    }
+
+    let filePath = requestedFilePath;
+
+    // Rutas de la aplicación React.
+    const spaRoutes = ["/", "/control", "/votar"];
+
+    if (spaRoutes.includes(decodedPath)) {
+      filePath = path.join(DIST_DIR, "index.html");
+    }
+
+    if (
+      !fs.existsSync(filePath) ||
+      !fs.statSync(filePath).isFile()
+    ) {
+      response.writeHead(404);
+      response.end("Archivo no encontrado");
+      return;
+    }
+
+    const extension = path.extname(filePath).toLowerCase();
+
+    const contentTypes = {
+      ".html": "text/html; charset=utf-8",
+      ".js": "application/javascript; charset=utf-8",
+      ".mjs": "application/javascript; charset=utf-8",
+      ".css": "text/css; charset=utf-8",
+      ".json": "application/json; charset=utf-8",
+      ".svg": "image/svg+xml",
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".webp": "image/webp",
+      ".avif": "image/avif",
+      ".ico": "image/x-icon",
+      ".woff": "font/woff",
+      ".woff2": "font/woff2",
+      ".ttf": "font/ttf",
+      ".otf": "font/otf",
+    };
+
+    const contentType =
+      contentTypes[extension] || "application/octet-stream";
+
+    const fileStats = fs.statSync(filePath);
+
+    response.writeHead(200, {
+      "Content-Type": contentType,
+      "Content-Length": fileStats.size,
+      "Cache-Control":
+        extension === ".html"
+          ? "no-cache"
+          : "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    });
+
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
+
+    fs.createReadStream(filePath).pipe(response);
+    return;
+  }
+
+  response.writeHead(404, {
+    "Content-Type": "text/plain; charset=utf-8",
+  });
+
   response.end("Award Simulator - servidor local");
 });
 
@@ -338,6 +446,7 @@ function loadAudioConfig() {
     ceremony: null,
     voting: null,
     victory: null,
+    victorySongs: [],
     drumroll: null,
     applause: null,
     whistles: null,
@@ -351,18 +460,26 @@ function loadAudioConfig() {
       mimeType: row.mime_type,
       url: getAudioUrl(row.file_name),
     };
-    // Solo se publican pistas globales; la música ya no depende de cada categoría.
-    if (row.category_id == null && Object.hasOwn(assets, row.asset_key)) {
+
+    if (row.category_id != null) continue;
+    if (row.asset_key === "victory" || /^victory_[2-5]$/.test(row.asset_key)) {
+      assets.victorySongs.push({ ...asset, slot: row.asset_key === "victory" ? 1 : Number(row.asset_key.slice(-1)) });
+    } else if (Object.hasOwn(assets, row.asset_key) && row.asset_key !== "victorySongs") {
       assets[row.asset_key] = asset;
     }
   }
 
-  const settings = db.prepare("SELECT music_volume, effects_volume, muted FROM audio_settings WHERE id = 1").get();
+  assets.victorySongs.sort((a, b) => a.slot - b.slot);
+  // Compatibilidad con la versión anterior: victory sigue apuntando a la primera canción.
+  assets.victory = assets.victorySongs[0] || null;
+
+  const settings = db.prepare("SELECT music_volume, effects_volume, master_volume, muted FROM audio_settings WHERE id = 1").get();
   return {
     assets,
     settings: {
       musicVolume: Number(settings?.music_volume ?? 0.38),
       effectsVolume: Number(settings?.effects_volume ?? 0.82),
+      masterVolume: Number(settings?.master_volume ?? 1.0),
       muted: Boolean(settings?.muted),
     },
   };
@@ -370,7 +487,7 @@ function loadAudioConfig() {
 
 function getAudioAssetKeyDetails(assetKey) {
   const key = String(assetKey || "").trim();
-  if (["ceremony", "voting", "victory", "drumroll", "applause", "whistles"].includes(key)) {
+  if (["ceremony", "voting", "victory", "victory_2", "victory_3", "victory_4", "victory_5", "drumroll", "applause", "whistles"].includes(key)) {
     return { key, categoryId: null };
   }
   return null;
@@ -386,11 +503,11 @@ function cleanUnusedAudioFiles() {
   }
 }
 
-function publishAudioConfig() {
+function publishAudioConfig(includePresenterSnapshot = true) {
   const config = loadAudioConfig();
   if (hostSocketId) io.to(hostSocketId).emit("host:audio-config", config);
   io.to(PRESENTER_ROOM).emit("presenter:audio-config", config);
-  publishPresenterSnapshot(true);
+  if (includePresenterSnapshot) publishPresenterSnapshot(true);
   return config;
 }
 
@@ -930,11 +1047,17 @@ io.on("connection", (socket) => {
       if (!buffer.length) throw new Error("El archivo de audio está vacío.");
       if (buffer.length > maxBytes) throw new Error("El audio supera el límite de 18 MB.");
 
+      const old = db.prepare("SELECT file_name FROM audio_assets WHERE asset_key = ?").get(assetDetails.key);
+      const victoryCount = db.prepare("SELECT COUNT(*) AS total FROM audio_assets WHERE asset_key = 'victory' OR asset_key GLOB 'victory_[2-5]'").get().total;
+      const isVictoryTrack = assetDetails.key === "victory" || /^victory_[2-5]$/.test(assetDetails.key);
+      if (isVictoryTrack && !old && victoryCount >= 5) {
+        throw new Error("Ya tienes cinco canciones de victoria. Elimina una antes de agregar otra.");
+      }
+
       const safeKey = assetDetails.key.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 70);
       const fileName = `audio-${safeKey}-${crypto.randomUUID()}.${extensionByMime[mimeType]}`;
       fs.writeFileSync(path.join(AUDIO_DIR, fileName), buffer, { flag: "wx" });
 
-      const old = db.prepare("SELECT file_name FROM audio_assets WHERE asset_key = ?").get(assetDetails.key);
       db.prepare(`
         INSERT INTO audio_assets (asset_key, category_id, file_name, original_name, mime_type, updated_at)
         VALUES (@asset_key, @category_id, @file_name, @original_name, @mime_type, CURRENT_TIMESTAMP)
@@ -1122,7 +1245,7 @@ io.on("connection", (socket) => {
       return;
     }
 
-    const allowedActions = new Set(["next", "previous", "selectWinner", "confirmWinner", "reveal", "audioSettings", "audioTest"]);
+    const allowedActions = new Set(["next", "previous", "selectWinner", "confirmWinner", "reveal", "audioSettings", "audioTest", "masterVolume"]);
     if (!allowedActions.has(command.action)) {
       if (typeof callback === "function") callback({ success: false, message: "Comando no válido." });
       return;
@@ -1130,6 +1253,19 @@ io.on("connection", (socket) => {
 
     if (!hostSocketId) {
       if (typeof callback === "function") callback({ success: false, message: "La computadora no está conectada." });
+      return;
+    }
+
+    if (command.action === "masterVolume") {
+      const rawVolume = Number(command.payload?.masterVolume);
+      if (!Number.isFinite(rawVolume)) {
+        if (typeof callback === "function") callback({ success: false, message: "El volumen recibido no es válido." });
+        return;
+      }
+      const masterVolume = Math.max(0, Math.min(1, rawVolume));
+      db.prepare("UPDATE audio_settings SET master_volume = ? WHERE id = 1").run(masterVolume);
+      const audioConfig = publishAudioConfig(false);
+      if (typeof callback === "function") callback({ success: true, audioConfig });
       return;
     }
 
@@ -1227,31 +1363,93 @@ httpServer.listen(PORT, "0.0.0.0", () => {
 
 httpServer.on("error", (error) => {
   console.error("No se pudo iniciar el servidor local:", error.message);
+
   if (error.code === "EADDRINUSE") {
     console.error(`El puerto ${PORT} ya está en uso. Cierra otro servidor o cambia PORT en server.cjs.`);
   }
-  try { db.close(); } catch {}
-  process.exit(1);
+
+  // En modo normal cerramos SQLite y finalizamos Node.
+  // En modo escritorio, Electron se encargará del cierre.
+  if (!IS_DESKTOP) {
+    try {
+      db.close();
+    } catch {}
+
+    process.exit(1);
+  }
 });
 
 let isShuttingDown = false;
-function shutdown(signal) {
+
+function shutdown(signal, onClosed) {
   if (isShuttingDown) return;
+
   isShuttingDown = true;
+
   console.log(`\n[SERVER] Cerrando con ${signal}; guardando cambios SQLite...`);
-  if (activeVoting.timer) clearTimeout(activeVoting.timer);
-  httpServer.close(() => {
+
+  if (activeVoting.timer) {
+    clearTimeout(activeVoting.timer);
+  }
+
+  let finished = false;
+
+  const forceExitTimer = setTimeout(() => {
+    const error = new Error("El servidor tardó demasiado en cerrarse.");
+
+    if (!IS_DESKTOP) {
+      process.exit(1);
+    }
+
+    finish(error);
+  }, 5000);
+
+  forceExitTimer.unref();
+
+  function finish(serverError) {
+    if (finished) return;
+
+    finished = true;
+    clearTimeout(forceExitTimer);
+
+    let shutdownError = serverError || null;
+
     try {
-      db.pragma("wal_checkpoint(TRUNCATE)");
-      db.close();
-      console.log("[DB] Base de datos cerrada correctamente.");
+      if (db.open) {
+        db.pragma("wal_checkpoint(TRUNCATE)");
+        db.close();
+        console.log("[DB] Base de datos cerrada correctamente.");
+      }
     } catch (error) {
       console.error("[DB] Error al cerrar SQLite:", error.message);
+      shutdownError = shutdownError || error;
     }
-    process.exit(0);
-  });
-  setTimeout(() => process.exit(1), 5000).unref();
+
+    if (typeof onClosed === "function") {
+      onClosed(shutdownError);
+    }
+
+    // En modo normal, Node termina por sí mismo.
+    // En escritorio, Electron decide cuándo terminar.
+    if (!IS_DESKTOP) {
+      process.exit(shutdownError ? 1 : 0);
+    }
+  }
+
+  if (httpServer.listening) {
+    httpServer.close((error) => {
+      finish(error);
+    });
+  } else {
+    finish();
+  }
 }
 
 process.on("SIGINT", () => shutdown("Ctrl+C"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+// Permitimos que Electron controle el servidor.
+module.exports = {
+  httpServer,
+  shutdown,
+};
