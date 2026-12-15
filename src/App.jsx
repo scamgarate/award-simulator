@@ -32,7 +32,8 @@ import {
   Crown,
   ArrowRight,
   ShieldCheck,
-  Volume2
+  Volume2,
+  AudioLines
 } from "lucide-react";
 
 import "./index.css";
@@ -51,8 +52,8 @@ function nomineeBelongsToCategory(nominee, categoryId) {
 }
 
 const DEFAULT_AUDIO_CONFIG = {
-  assets: { ceremony: null, voting: null, victory: null, drumroll: null, applause: null, whistles: null },
-  settings: { musicVolume: 0.38, effectsVolume: 0.82, muted: false },
+  assets: { ceremony: null, voting: null, victory: null, victorySongs: [], drumroll: null, applause: null, whistles: null },
+  settings: { musicVolume: 0.38, effectsVolume: 0.82, masterVolume: 1.0, muted: false },
 };
 
 const DEFAULT_CEREMONY_SETTINGS = {
@@ -129,6 +130,7 @@ const [filterCategory, setFilterCategory] = useState("all");
   const [audioNeedsInteraction, setAudioNeedsInteraction] = useState(false);
   const audioPlayersRef = useRef({});
   const audioPreviewRef = useRef(null);
+  const lastVictorySongRef = useRef("");
 
   // Datos del formulario
   const [categoryName, setCategoryName] = useState("");
@@ -143,6 +145,7 @@ const [filterCategory, setFilterCategory] = useState("all");
     { id: "categories", label: "Categorías", icon: Tags },
     { id: "nominees", label: "Nominados", icon: Users },
     { id: "voting", label: "Votaciones", icon: Vote },
+    { id: "audio", label: "Audio", icon: AudioLines },
     { id: "settings", label: "Configuración", icon: Settings },
   ];
 
@@ -517,7 +520,7 @@ const filteredNominees =
       ? 0
       : Math.max(0, Math.min(1, isEffect
         ? audioConfig.settings?.effectsVolume ?? 0.82
-        : audioConfig.settings?.musicVolume ?? 0.38));
+        : audioConfig.settings?.musicVolume ?? 0.38) * (audioConfig.settings?.masterVolume ?? 1.0));
     player.volume = volume;
     player.onended = () => setAudioPreviewUrl("");
     audioPreviewRef.current = player;
@@ -529,7 +532,10 @@ const filteredNominees =
   };
 
   const playRemoteAudioTest = (key) => {
-    const asset = audioConfig.assets?.[key];
+    const victorySongs = audioConfig.assets?.victorySongs || (audioConfig.assets?.victory ? [audioConfig.assets.victory] : []);
+    const asset = key === "victory" && victorySongs.length
+      ? victorySongs[Math.floor(Math.random() * victorySongs.length)]
+      : audioConfig.assets?.[key];
     if (!asset?.url) return;
     if (audioPreviewRef.current) {
       audioPreviewRef.current.pause();
@@ -540,7 +546,7 @@ const filteredNominees =
     const isMusic = ["ceremony", "voting", "victory"].includes(key);
     const volume = audioConfig.settings?.muted ? 0 : (isMusic
       ? audioConfig.settings?.musicVolume ?? 0.38
-      : audioConfig.settings?.effectsVolume ?? 0.82);
+      : audioConfig.settings?.effectsVolume ?? 0.82) * (audioConfig.settings?.masterVolume ?? 1.0);
     player.volume = Math.max(0, Math.min(1, volume));
     player.play().catch(() => setAudioNeedsInteraction(true));
   };
@@ -613,7 +619,7 @@ const filteredNominees =
     audioConfig.assets?.ceremony?.url || "",
     audioConfig.assets?.voting?.url || "",
     audioConfig.assets?.drumroll?.url || "",
-    audioConfig.assets?.victory?.url || "",
+    (audioConfig.assets?.victorySongs || (audioConfig.assets?.victory ? [audioConfig.assets.victory] : [])).map((song) => song.url).join(","),
     audioConfig.assets?.applause?.url || "",
     audioConfig.assets?.whistles?.url || "",
   ].join("|");
@@ -657,9 +663,10 @@ const filteredNominees =
       const player = new Audio(asset.url);
       player.preload = "auto";
       player.loop = loop;
-      const targetVolume = Math.max(0, Math.min(1, volumeType === "music"
+      const channelVolume = volumeType === "music"
         ? Number(settings.musicVolume ?? 0.38)
-        : Number(settings.effectsVolume ?? 0.82)));
+        : Number(settings.effectsVolume ?? 0.82);
+      const targetVolume = Math.max(0, Math.min(1, channelVolume * Number(settings.masterVolume ?? 1.0)));
       const fadeInDuration = slot === "drumroll" ? 0 : 180;
       player.volume = fadeInDuration === 0 ? targetVolume : 0;
       player.muted = Boolean(settings.muted);
@@ -678,8 +685,17 @@ const filteredNominees =
       // En la cuenta regresiva solo suenan los redobles.
       playSlot("drumroll", audioConfig.assets?.drumroll, true, "effects");
     } else if (audioMode === "reveal") {
-      // Música épica, aplausos y silbidos comienzan al mismo tiempo.
-      playSlot("victory", audioConfig.assets?.victory, false, "music");
+      // Se elige una canción de victoria al azar; los efectos comienzan simultáneamente.
+      const victorySongs = audioConfig.assets?.victorySongs || (audioConfig.assets?.victory ? [audioConfig.assets.victory] : []);
+      const availableSongs = victorySongs.filter((song) => song?.url);
+      const candidates = availableSongs.length > 1
+        ? availableSongs.filter((song) => song.url !== lastVictorySongRef.current)
+        : availableSongs;
+      const selectedSong = candidates.length
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : null;
+      if (selectedSong) lastVictorySongRef.current = selectedSong.url;
+      playSlot("victory", selectedSong, false, "music");
       playSlot("applause", audioConfig.assets?.applause, false, "effects");
       playSlot("whistles", audioConfig.assets?.whistles, false, "effects");
     }
@@ -696,12 +712,13 @@ const filteredNominees =
         player.__fadeTimer = null;
       }
       const isMusic = ["ceremony", "voting", "victory"].includes(slot);
-      player.volume = settings.muted ? 0 : Math.max(0, Math.min(1, isMusic
+      const channelVolume = isMusic
         ? Number(settings.musicVolume ?? 0.38)
-        : Number(settings.effectsVolume ?? 0.82)));
+        : Number(settings.effectsVolume ?? 0.82);
+      player.volume = settings.muted ? 0 : Math.max(0, Math.min(1, channelVolume * Number(settings.masterVolume ?? 1.0)));
       player.muted = Boolean(settings.muted);
     }
-  }, [audioConfig.settings?.musicVolume, audioConfig.settings?.effectsVolume, audioConfig.settings?.muted]);
+  }, [audioConfig.settings?.musicVolume, audioConfig.settings?.effectsVolume, audioConfig.settings?.masterVolume, audioConfig.settings?.muted]);
 
   useEffect(() => () => {
     for (const player of Object.values(audioPlayersRef.current)) player?.pause?.();
@@ -1520,6 +1537,7 @@ const filteredNominees =
                     ["Crear categorías", "Organiza las diferentes premiaciones", "categories"],
                     ["Agregar nominados", "Registra participantes y fotografías", "nominees"],
                     ["Configurar votaciones", "Prepara el sistema de votación", "voting"],
+                    ["Configurar audio", "Administra música y efectos de la ceremonia", "audio"],
                   ].map(([title, description, page], index) => (
                     <button
                       key={page}
@@ -2242,26 +2260,27 @@ const filteredNominees =
 
         ) : activePage === "settings" ? (
 
-          <>
-            <CeremonyIdentitySettings
-              settings={ceremonySettings}
-              statusMessage={ceremonySettingsStatus}
-              onSave={saveCeremonySettings}
-              onBackDashboard={() => setActivePage("dashboard")}
-            />
-            <AudioSettings
-              audioConfig={audioConfig}
-              busyKey={audioBusyKey}
-              statusMessage={audioStatusMessage}
-              previewingUrl={audioPreviewUrl}
-              onUpload={uploadAudioAsset}
-              onDelete={deleteAudioAsset}
-              onSaveSettings={saveAudioSettings}
-              onPreview={previewAudioAsset}
-              onStopPreview={stopAudioPreview}
-              onBackDashboard={() => setActivePage("dashboard")}
-            />
-          </>
+          <CeremonyIdentitySettings
+            settings={ceremonySettings}
+            statusMessage={ceremonySettingsStatus}
+            onSave={saveCeremonySettings}
+            onBackDashboard={() => setActivePage("dashboard")}
+          />
+
+        ) : activePage === "audio" ? (
+
+          <AudioSettings
+            audioConfig={audioConfig}
+            busyKey={audioBusyKey}
+            statusMessage={audioStatusMessage}
+            previewingUrl={audioPreviewUrl}
+            onUpload={uploadAudioAsset}
+            onDelete={deleteAudioAsset}
+            onSaveSettings={saveAudioSettings}
+            onPreview={previewAudioAsset}
+            onStopPreview={stopAudioPreview}
+            onBackDashboard={() => setActivePage("dashboard")}
+          />
 
         ) : (
 

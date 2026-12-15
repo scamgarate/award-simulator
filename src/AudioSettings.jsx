@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   AudioLines,
   CheckCircle2,
-  CircleHelp,
   Music2,
   Pause,
   Play,
@@ -34,7 +33,7 @@ function TrackCard({ title, description, assetKey, asset, busy, previewingUrl, o
     <article className="ba-audio-track-card">
       <div className="ba-audio-track-main">
         <div className="ba-audio-track-icon">
-          {assetKey === "victory" ? <Trophy size={21} /> : assetKey === "drumroll" ? <Drum size={21} /> : assetKey === "ceremony" || assetKey === "voting" || assetKey === "victory" ? <Music2 size={21} /> : <PartyPopper size={21} />}
+          {assetKey.startsWith("victory") ? <Trophy size={21} /> : assetKey === "drumroll" ? <Drum size={21} /> : assetKey === "ceremony" || assetKey === "voting" ? <Music2 size={21} /> : <PartyPopper size={21} />}
         </div>
         <div className="ba-audio-track-copy">
           <strong>{title}</strong>
@@ -108,6 +107,14 @@ export default function AudioSettings({
   }, [settings.musicVolume, settings.effectsVolume, settings.muted]);
 
   const assets = audioConfig?.assets || {};
+  const victorySongs = Array.isArray(assets.victorySongs)
+    ? assets.victorySongs
+    : assets.victory ? [assets.victory] : [];
+  const victorySlots = Array.from({ length: 5 }, (_, index) => {
+    const slot = index + 1;
+    const assetKey = slot === 1 ? "victory" : `victory_${slot}`;
+    return { slot, assetKey, asset: victorySongs.find((song) => song.slot === slot) || (!Array.isArray(assets.victorySongs) && slot === 1 ? assets.victory : null) };
+  });
   const updateDraft = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
   const saveDraft = () => onSaveSettings?.({
     musicVolume: draft.musicVolume / 100,
@@ -130,7 +137,7 @@ export default function AudioSettings({
         <div className="panel-heading">
           <div>
             <h3>Mezcladora de audio</h3>
-            <p>Los cambios se aplican a la presentación y al control remoto.</p>
+            <p>Los niveles de música y efectos se guardan aquí. El volumen general se ajusta desde el teléfono del director durante la presentación.</p>
           </div>
           <Volume2 size={21} />
         </div>
@@ -170,13 +177,27 @@ export default function AudioSettings({
 
       <div className="ba-audio-section-heading">
         <div>
-          <h2>Cuenta regresiva y victoria</h2>
-          <p>Durante los tres segundos previos solo se escuchan los redobles. Al revelar al ganador, los tres sonidos de celebración comienzan simultáneamente.</p>
+          <h2>Cuenta regresiva y victoria · {victorySongs.length}/5 canciones</h2>
+          <p>Durante los tres segundos previos solo se escuchan los redobles. Al revelar al ganador, se elige una canción al azar y comienza junto con los efectos de celebración. Puedes cargar hasta cinco canciones.</p>
         </div>
       </div>
       <div className="ba-audio-track-list">
         <TrackCard title="Redobles de tambores" description="Único sonido durante la cuenta regresiva de tres segundos." assetKey="drumroll" asset={assets.drumroll} busy={busyKey === "drumroll"} previewingUrl={previewingUrl} onUpload={onUpload} onDelete={onDelete} onPreview={onPreview} onStopPreview={onStopPreview} />
-        <TrackCard title="Música épica de victoria" description="Comienza simultáneamente con la aparición del ganador." assetKey="victory" asset={assets.victory} busy={busyKey === "victory"} previewingUrl={previewingUrl} onUpload={onUpload} onDelete={onDelete} onPreview={onPreview} onStopPreview={onStopPreview} />
+        {victorySlots.map(({ slot, assetKey, asset }) => (
+          <TrackCard
+            key={assetKey}
+            title={`Canción de victoria ${slot}`}
+            description={slot === 1 ? "Primera canción disponible para la revelación aleatoria." : "Se elegirá aleatoriamente junto con las demás canciones cargadas."}
+            assetKey={assetKey}
+            asset={asset}
+            busy={busyKey === assetKey}
+            previewingUrl={previewingUrl}
+            onUpload={onUpload}
+            onDelete={onDelete}
+            onPreview={onPreview}
+            onStopPreview={onStopPreview}
+          />
+        ))}
         <TrackCard title="Aplausos" description="Efecto simultáneo a la revelación del ganador." assetKey="applause" asset={assets.applause} busy={busyKey === "applause"} previewingUrl={previewingUrl} onUpload={onUpload} onDelete={onDelete} onPreview={onPreview} onStopPreview={onStopPreview} />
         <TrackCard title="Silbidos" description="Efecto simultáneo a la revelación del ganador." assetKey="whistles" asset={assets.whistles} busy={busyKey === "whistles"} previewingUrl={previewingUrl} onUpload={onUpload} onDelete={onDelete} onPreview={onPreview} onStopPreview={onStopPreview} />
       </div>

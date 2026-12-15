@@ -17,10 +17,6 @@ import {
   WifiOff,
   Music2,
   Volume2,
-  VolumeX,
-  Drum,
-  PartyPopper,
-  Trophy,
   LogOut,
 } from "lucide-react";
 import "./presenter-remote.css";
@@ -73,7 +69,7 @@ function PresenterRemote() {
   const [voteSummary, setVoteSummary] = useState(null);
   const [commandStatus, setCommandStatus] = useState("");
   const [selectedWinnerId, setSelectedWinnerId] = useState("");
-  const [audioDraft, setAudioDraft] = useState({ musicVolume: 38, effectsVolume: 82, muted: false });
+  const [masterVolume, setMasterVolume] = useState(100);
   const ceremonySettings = remoteState?.ceremonySettings || DEFAULT_CEREMONY_SETTINGS;
   const remoteThemeStyle = {
     "--ba-remote-gold": ceremonySettings.primaryColor || DEFAULT_CEREMONY_SETTINGS.primaryColor,
@@ -202,15 +198,9 @@ function PresenterRemote() {
   useEffect(() => {
     const settings = remoteState?.audioConfig?.settings;
     if (!settings) return;
-    setAudioDraft({
-      musicVolume: Math.round((settings.musicVolume ?? 0.38) * 100),
-      effectsVolume: Math.round((settings.effectsVolume ?? 0.82) * 100),
-      muted: Boolean(settings.muted),
-    });
+    setMasterVolume(Math.round((settings.masterVolume ?? 1.0) * 100));
   }, [
-    remoteState?.audioConfig?.settings?.musicVolume,
-    remoteState?.audioConfig?.settings?.effectsVolume,
-    remoteState?.audioConfig?.settings?.muted,
+    remoteState?.audioConfig?.settings?.masterVolume,
   ]);
 
   useEffect(() => {
@@ -658,41 +648,26 @@ function PresenterRemote() {
         <div className="ba-remote-panel-heading">
           <div>
             <span className="ba-remote-kicker">CABINA DE SONIDO</span>
-            <h2>Controles de audio</h2>
+            <h2>Volumen general</h2>
           </div>
-          <Music2 size={21} />
+          <Volume2 size={21} />
         </div>
-        <p className="ba-remote-private-note">El sonido se reproduce en la computadora conectada al proyector. Ajusta los niveles desde este teléfono.</p>
+        <p className="ba-remote-private-note">Ajusta en tiempo real el volumen de toda la presentación. El cambio se aplica inmediatamente en la computadora conectada al proyector.</p>
         <label className="ba-remote-audio-range">
-          <span><strong>Música</strong><b>{audioDraft.musicVolume}%</b></span>
-          <input type="range" min="0" max="100" value={audioDraft.musicVolume} onChange={(event) => setAudioDraft((previous) => ({ ...previous, musicVolume: Number(event.target.value) }))} />
+          <span><strong>Volumen maestro</strong><b>{masterVolume}%</b></span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={masterVolume}
+            onChange={(event) => {
+              const nextVolume = Number(event.target.value);
+              setMasterVolume(nextVolume);
+              sendCommand("masterVolume", { masterVolume: nextVolume / 100 });
+            }}
+          />
         </label>
-        <label className="ba-remote-audio-range">
-          <span><strong>Efectos</strong><b>{audioDraft.effectsVolume}%</b></span>
-          <input type="range" min="0" max="100" value={audioDraft.effectsVolume} onChange={(event) => setAudioDraft((previous) => ({ ...previous, effectsVolume: Number(event.target.value) }))} />
-        </label>
-        <div className="ba-remote-audio-actions">
-          <button className="ba-remote-secondary-button" onClick={() => setAudioDraft((previous) => ({ ...previous, muted: !previous.muted }))}>
-            {audioDraft.muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-            {audioDraft.muted ? "Silenciado" : "Silenciar"}
-          </button>
-          <button className="ba-remote-primary-button" onClick={() => sendCommand("audioSettings", { musicVolume: audioDraft.musicVolume / 100, effectsVolume: audioDraft.effectsVolume / 100, muted: audioDraft.muted })}>
-            Guardar audio <Volume2 size={17} />
-          </button>
-        </div>
-        <div className="ba-remote-audio-tests">
-          <button className="ba-remote-secondary-button" disabled={!remoteState?.audioConfig?.assets?.ceremony} onClick={() => sendCommand("audioTest", { key: "ceremony" })}><Music2 size={16} /> Probar música general</button>
-          <button className="ba-remote-secondary-button" disabled={!remoteState?.audioConfig?.assets?.voting} onClick={() => sendCommand("audioTest", { key: "voting" })}><Music2 size={16} /> Probar suspenso</button>
-          <button className="ba-remote-secondary-button" disabled={!remoteState?.audioConfig?.assets?.drumroll} onClick={() => sendCommand("audioTest", { key: "drumroll" })}><Drum size={16} /> Probar redobles</button>
-          <button className="ba-remote-secondary-button" disabled={!remoteState?.audioConfig?.assets?.victory} onClick={() => sendCommand("audioTest", { key: "victory" })}><Trophy size={16} /> Probar victoria</button>
-          <button className="ba-remote-secondary-button" disabled={!remoteState?.audioConfig?.assets?.applause} onClick={() => sendCommand("audioTest", { key: "applause" })}><PartyPopper size={16} /> Probar aplausos</button>
-          <button className="ba-remote-secondary-button" disabled={!remoteState?.audioConfig?.assets?.whistles} onClick={() => sendCommand("audioTest", { key: "whistles" })}><Volume2 size={16} /> Probar silbidos</button>
-        </div>
-        <div className="ba-remote-audio-track-status">
-          <span>{remoteState?.audioConfig?.assets?.ceremony ? "Música general lista" : "Falta música general"}</span>
-          <span>{remoteState?.audioConfig?.assets?.voting ? "Música de suspenso lista" : "Falta música de suspenso"}</span>
-          <span>{remoteState?.audioConfig?.assets?.victory ? "Música de victoria lista" : "Falta música de victoria"}</span>
-        </div>
+        <p className="ba-remote-private-note">Los niveles individuales de música y efectos se configuran antes de iniciar la ceremonia, desde la computadora.</p>
       </section>
 
       <div className="ba-remote-command-bar">
